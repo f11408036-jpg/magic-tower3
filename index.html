@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>暗黑城堡：覺醒</title>
+    <style>
+        /* --- CSS 動畫定義 --- */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+
+        /* --- 遊戲基礎樣式 --- */
+        body { 
+            background: #0a0a0a; /* 更黑的背景 */
+            background-image: radial-gradient(circle at center, #1a1a1a 0%, #000000 100%); /* 加入一點漸層質感 */
+            color: #d0d0d0; 
+            font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            min-height: 100vh; 
+            margin: 0; 
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .container { 
+            background: rgba(30, 30, 30, 0.9); /* 半透明背景 */
+            border: 1px solid #444;
+            padding: 30px; 
+            border-radius: 15px; 
+            width: 100%; 
+            max-width: 750px; 
+            box-shadow: 0 15px 40px rgba(0,0,0,1);
+            display: flex;
+            flex-direction: column;
+            min-height: 450px;
+            backdrop-filter: blur(10px); /* 毛玻璃效果 (支援的瀏覽器) */
+        }
+        
+        /* 受傷時的震動效果 class */
+        .hurt-effect {
+            animation: shake 0.5s;
+            border: 2px solid #ff3333;
+        }
+
+        /* 狀態列 */
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            background: #252525;
+            padding: 12px 20px;
+            border-radius: 8px;
+            margin-bottom: 25px;
+            font-weight: bold;
+            border-left: 5px solid #777;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.3);
+        }
+        .hp { color: #ff5555; display: flex; align-items: center; }
+        .inventory { color: #4facfe; display: flex; align-items: center; }
+        .icon { margin-right: 8px; font-size: 1.2em;}
+
+        /* 故事內容區 */
+        #scene-content {
+            flex-grow: 1;
+            /* 應用淡入動畫 */
+            animation: fadeIn 0.6s ease-out; 
+        }
+        h3#scene-title {
+            color: #aaa;
+            margin-top: 0;
+            border-bottom: 1px solid #333;
+            padding-bottom: 10px;
+            font-size: 1.4rem;
+        }
+        #text { 
+            font-size: 1.15rem; 
+            line-height: 1.7; 
+            margin-bottom: 30px;
+        }
+        /* 強調文字 */
+        .highlight { color: #ffd700; font-weight: bold; }
+        .danger { color: #ff5555; font-weight: bold; }
+
+        /* 選項按鈕區 */
+        #options { 
+            display: grid; 
+            gap: 12px; 
+        }
+        button { 
+            background: linear-gradient(to bottom, #3a3a3a, #2e2e2e);
+            color: #fff; 
+            border: 1px solid #444; 
+            padding: 18px; 
+            cursor: pointer; 
+            border-radius: 8px; 
+            font-size: 1rem; 
+            transition: all 0.2s;
+            text-align: left;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+            display: flex;
+            align-items: center;
+        }
+        button:hover { 
+            background: linear-gradient(to bottom, #505050, #404040);
+            border-color: #888;
+            transform: translateY(-3px); /* 滑鼠滑過上浮效果 */
+            box-shadow: 0 6px 12px rgba(0,0,0,0.4);
+        }
+        button:active {
+            transform: translateY(-1px);
+        }
+        button:disabled {
+            background: #222;
+            color: #666;
+            cursor: not-allowed;
+            border-color: #333;
+            box-shadow: none;
+            transform: none;
+        }
+        .btn-icon { margin-right: 10px; font-size: 1.2em; }
+    </style>
+</head>
+<body>
+    <div class="container" id="game-container">
+        <div class="status-bar">
+            <span class="hp"><span class="icon">❤️</span>HP: <span id="hp-val">100</span></span>
+            <span class="inventory"><span class="icon">🎒</span>背包: <span id="inv-val">空</span></span>
+        </div>
+
+        <div id="scene-content">
+            <h3 id="scene-title">序章</h3>
+            <div id="text">故事載入中...</div>
+        </div>
+        
+        <div id="options"></div>
+    </div>
+
+    <script>
+        // --- 遊戲系統變數 ---
+        let state = {
+            hp: 100,
+            inventory: []
+        };
+
+        // --- 劇本資料 (擴充版) ---
+        const story = [
+            {
+                id: 1,
+                title: "🏰 陰森的古堡大門",
+                text: "你站在一座巨大的古堡前，大門緊鎖。冷風呼嘯，烏鴉在枯樹上嘎嘎叫。你感覺到裡面隱藏著巨大的危險，但也可能有傳說中的寶藏。",
+                options: [
+                    { t: "前往荒廢花園尋找線索", icon: "🌿", next: 2 },
+                    { t: "冒險進入黑暗地窖", icon: "🕳️", next: 10 },
+                    { t: "試著用力撞開大門 (-15 HP)", icon: "💥", next: 1, effect: {hp: -15, shake: true}, alert: "你猛力撞擊大門！肩膀傳來劇痛，但門紋絲不動。" },
+                    { t: "使用「生鏽鑰匙」打開大門", icon: "🗝️", next: 4, req: "生鏽鑰匙" }
+                ]
+            },
+            {
+                id: 2,
+                title: "🥀 荒廢花園",
+                text: "花園裡雜草叢生，充滿腐敗的氣味。在角落的荊棘叢中，你發現一具穿著盔甲的骷髏。",
+                options: [
+                    { t: "搜查骷髏身上的物品", icon: "🔍", next: 3, effect: {getItem: "生鏽鑰匙"} },
+                    { t: "退回城堡大門", icon: "🔙", next: 1 }
+                ]
+            },
+            {
+                id: 3,
+                title: "🥀 荒廢花園 (已搜查)",
+                text: "你從骷髏手中拿走了<span class='highlight'>【生鏽鑰匙】</span>。骷髏散落一地，這裡沒有其他東西了。",
+                options: [
+                    { t: "回到城堡大門", icon: "🔙", next: 1 }
+                ]
+            },
+            // --- 新增的地窖支線 ---
+            {
+                id: 10,
+                title: "🕳️ 黑暗地窖入口",
+                text: "你找到一個通往地下的斜坡。裡面伸手不見五指，而且傳來陣陣惡臭。你確定要下去嗎？",
+                options: [
+                    { t: "鼓起勇氣走下去", icon: "🔦", next: 11 },
+                    { t: "還是算了，回到大門", icon: "🔙", next: 1 }
+                ]
+            },
+            {
+                id: 11,
+                title: "🥩 充滿陷阱的地窖",
+                text: "你摸黑前進，突然腳下一空！你踩到了捕獸夾！<span class='danger'>(-25 HP)</span>。<br>忍著劇痛，你在旁邊的架子上發現了一塊散發著詭異氣味的<span class='highlight'>【奇怪的肉塊】</span>。",
+                options: [
+                    { t: "忍痛拿走肉塊並離開", icon: "🥩", next: 1, effect: {hp: -25, getItem: "奇怪的肉塊", shake: true}, alert: "啊！好痛！你跛著腳逃出了地窖，但手裡緊抓著那塊肉。" }
+                ]
+            },
+            // --- 城堡內部 (劇情升級) ---
+            {
+                id: 4,
+                title: "🏛️ 城堡大廳",
+                text: "你成功進入大廳！中央插著一把閃耀的<span class='highlight'>【勇者之劍】</span>。但是，一隻巨大的<span class='danger'>嗜血巨狼</span>正守在劍旁邊，牠已經發現你了，對你齜牙咧嘴！",
+                options: [
+                    { t: "丟出「奇怪的肉塊」引開牠", icon: "🍖", next: 42, req: "奇怪的肉塊" },
+                    { t: "不管了，直接衝過去拔劍！", icon: "🏃", next: 41 },
+                    { t: "慢慢退回門外", icon: "🔙", next: 1 }
+                ]
+            },
+            {
+                id: 41,
+                title: "🩸 魯莽的代價",
+                text: "你試圖繞過巨狼，但牠的速度太快了！牠一口咬住你的腿，把你甩飛出去。<span class='danger'>(-40 HP)</span> 你沒能拿到劍，狼狽地逃回了大廳邊緣。",
+                options: [
+                    { t: "忍痛站起來", icon: "🤕", next: 4, effect: {hp: -40, shake: true} }
+                ]
+            },
+            {
+                id: 42,
+                title: "⚔️ 奪劍時刻",
+                text: "你把肉塊丟向角落。貪吃的巨狼立刻撲向肉塊大快朵頤，暫時無視了你。趁現在！你衝上前拔出了<span class='highlight'>【勇者之劍】</span>！現在你有武器了！",
+                options: [
+                    { t: "與巨狼決一死戰！", icon: "⚔️", next: 5, effect: {getItem: "勇者之劍"} }
+                ]
+            },
+            {
+                id: 5,
+                title: "🐺 最終決戰",
+                text: "巨狼吃完肉發現被騙了，憤怒地向你撲來！但這次你手中握著勇者之劍，劍身發出光芒。",
+                options: [
+                    { t: "使用勇者之劍斬殺巨狼！", icon: "✨", next: 7, req: "勇者之劍" },
+                    { t: "丟下劍逃跑 (懦夫)", icon: "🏳️", next: 1 }
+                ]
+            },
+            // --- 結局 ---
+            {
+                id: 6,
+                title: "💀 死亡結局",
+                text: "你的視線逐漸模糊，體力耗盡。你倒在這座冰冷的城堡裡，成為了新的犧牲者...<br><br><span class='danger'>GAME OVER</span>",
+                options: [
+                    { t: "不甘心，重新挑戰", icon: "🔄", next: 1, effect: {restart: true} }
+                ]
+            },
+            {
+                id: 7,
+                title: "🎉 勝利結局",
+                text: "經過一番激戰，你成功擊敗了巨狼！你在巨狼身後的寶座上發現了堆積如山的金幣和寶藏。<br><br><span class='highlight'>恭喜你通關！你成為了富有的大冒險家！</span>",
+                options: [
+                    { t: "再次踏上旅程 (重新開始)", icon: "🔄", next: 1, effect: {restart: true} }
+                ]
+            }
+        ];
+
+        // --- 遊戲引擎邏輯 ---
+        function show(id) {
+            // 0. 處理死亡邏輯
+            if (state.hp <= 0) {
+                id = 6; // 強制跳轉到死亡結局節點
+            }
+
+            const node = story.find(n => n.id === id);
+            const container = document.getElementById('game-container');
+            const contentDiv = document.getElementById('scene-content');
+            
+            // 1. 播放場景切換動畫 (重置動畫的小技巧)
+            contentDiv.style.animation = 'none';
+            contentDiv.offsetHeight; /* 觸發重繪 (Reflow) */
+            contentDiv.style.animation = null; 
+
+            // 2. 更新文字內容
+            document.getElementById('scene-title').innerText = node.title || "";
+            document.getElementById('text').innerHTML = node.text; // 使用 innerHTML 以支援 span 標籤
+            
+            const optDiv = document.getElementById('options');
+            optDiv.innerHTML = '';
+
+            // 3. 生成按鈕
+            node.options.forEach(o => {
+                const btn = document.createElement('button');
+                
+                // 檢查條件
+                let canChoose = true;
+                if (o.req && !state.inventory.includes(o.req)) {
+                    canChoose = false;
+                    btn.innerHTML = `<span class="btn-icon">🔒</span> ${o.t} <br><small style="color:#888">(需要: ${o.req})</small>`;
+                    btn.disabled = true;
+                } else {
+                    btn.innerHTML = `<span class="btn-icon">${o.icon || '🔹'}</span> ${o.t}`;
+                }
+
+                if (canChoose) {
+                    btn.onclick = () => {
+                        // 執行效果
+                        if (o.effect) {
+                            // 扣血與震動效果
+                            if (o.effect.hp) {
+                                state.hp += o.effect.hp;
+                                if(o.effect.hp < 0 && o.effect.shake) {
+                                    container.classList.add('hurt-effect');
+                                    // 0.5秒後移除震動樣式，下次才能再震動
+                                    setTimeout(() => container.classList.remove('hurt-effect'), 500);
+                                }
+                            }
+                            // 獲得物品
+                            if (o.effect.getItem && !state.inventory.includes(o.effect.getItem)) {
+                                state.inventory.push(o.effect.getItem);
+                            }
+                            // 彈出提示
+                            if (o.effect.alert) alert(o.effect.alert);
+                            // 重新開始
+                            if (o.effect.restart) restart();
+                        }
+                        updateStatus();
+                        show(o.next); // 前往下一頁
+                    };
+                }
+                optDiv.appendChild(btn);
+            });
+            updateStatus(); // 確保進入死亡頁面時血量顯示正確
+        }
+
+        function updateStatus() {
+            const hpVal = document.getElementById('hp-val');
+            hpVal.innerText = state.hp;
+            // 血量低於 30 變紅色警告
+            hpVal.style.color = state.hp <= 30 ? '#ff0000' : '#ff5555';
+            
+            document.getElementById('inv-val').innerText = state.inventory.length > 0 ? state.inventory.join(", ") : "空";
+        }
+
+        function restart() {
+            state.hp = 100;
+            state.inventory = [];
+            updateStatus();
+            show(1);
+        }
+
+        // 啟動遊戲
+        updateStatus();
+        show(1);
+    </script>
+</body>
+</html>
